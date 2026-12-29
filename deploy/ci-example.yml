@@ -1,0 +1,19 @@
+# Example for GitHub Actions. Copy it to .github/workflows/sampark-shield.yml of the repository you want to scan,
+# and replace REGISTRY with the address of your container registry.
+name: Sampark Shield
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Add a login step for your registry here if the image is private.
+      # --baseline-commit makes a temporary git worktree, so the folder must be writable for the user of the scan.
+      - name: Scan the changes of this pull request
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" REGISTRY/sampark-shield:2.2.0 \
+            scan --config /rules --error --baseline-commit "${{ github.event.pull_request.base.sha }}" .

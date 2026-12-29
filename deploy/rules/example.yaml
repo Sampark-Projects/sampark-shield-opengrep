@@ -1,0 +1,19 @@
+# Three small example rules. Replace them with the rules your team agrees on.
+rules:
+  - id: python-shell-from-input
+    languages: [python]
+    severity: ERROR
+    message: User input reaches a shell command. Pass a list of arguments instead.
+    mode: taint
+    pattern-sources: [{pattern: input(...)}]
+    pattern-sinks: [{pattern: "os.system(...)"}]
+  - id: python-md5
+    languages: [python]
+    severity: WARNING
+    message: MD5 is not safe for passwords or signatures.
+    pattern: hashlib.md5(...)
+  - id: javascript-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval runs any text as code. Use a safe parser instead.
+    pattern: eval(...)
