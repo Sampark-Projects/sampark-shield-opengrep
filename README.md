@@ -22,11 +22,8 @@ build.
 ```bash
 git clone --branch release/qa https://github.com/Sampark-Projects/sampark-shield-opengrep.git
 cd sampark-shield-opengrep
-cp deploy/.env.example deploy/.env
-nano deploy/.env                                            # set SCAN_DIR to the code you want to scan
-docker compose -f deploy/docker-compose.yml build           # the first build takes a long time
-sh deploy/check.sh                                          # must end with "All checks passed."
-docker compose -f deploy/docker-compose.yml run --rm scan   # scans SCAN_DIR
+sh deploy/deploy.sh               # builds and checks the image, the first time takes long
+sh deploy/scan.sh /path/to/code   # scans a folder
 ```
 
 The scan ends with exit code 0 when it finds nothing and 1 when it finds something. The image has three example rules. Set

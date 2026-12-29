@@ -1,5 +1,15 @@
 # Sampark Shield, step by step
 
+**The quick way: one command**
+
+```
+git clone --branch release/qa https://github.com/Sampark-Projects/sampark-shield-opengrep.git
+cd sampark-shield-opengrep
+sh deploy/deploy.sh
+```
+
+It builds and checks the image without asking anything. To scan a folder, run `sh deploy/scan.sh /path/to/code`. The steps below do the same by hand.
+
 **1. Get the code**
 
 ```
