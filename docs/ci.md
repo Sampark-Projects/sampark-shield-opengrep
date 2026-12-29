@@ -5,41 +5,42 @@ request adds. In other runs it reports everything.
 
 It exits with code 1 when there are blocking findings. Run it from the root of the repository.
 
+There is no public download yet, so the examples use your own Docker image. Build it and push it to your container registry
+first, as described in [deploy/README.md](../deploy/README.md). Replace `REGISTRY` with the address of that registry. Log in
+to it first if the image is private.
+
 ## GitHub Actions
 
 ```yaml
 name: Sampark Shield
-on:
-  pull_request:
-  push:
-    branches: [main]
-
+on: [pull_request]
+permissions:
+  contents: read
 jobs:
   scan:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v4
-      - run: curl -fsSL https://raw.githubusercontent.com/TODO_GITHUB_ORG/sampark-shield/main/install.sh | bash
-      - run: ~/.sampark-shield/cli/latest/sampark-shield ci --config rules/
-        env:
-          GH_TOKEN: ${{ github.token }}
+        with:
+          fetch-depth: 0
+      - name: Scan the changes of this pull request
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" REGISTRY/sampark-shield:2.2.0 \
+            scan --config /rules --error --baseline-commit "${{ github.event.pull_request.base.sha }}" .
 ```
 
-`GH_TOKEN` is optional. With it, the start of the pull request is read from the GitHub API, which is faster than fetching
-the history.
+`/rules` holds the rules inside the image. To use rules from your repository, pass their folder instead, for example
+`--config rules/`.
 
 ## GitLab CI
 
 ```yaml
 sampark-shield:
-  image: ubuntu:24.04
-  before_script:
-    - apt-get update && apt-get install -y curl git
-    - curl -fsSL https://raw.githubusercontent.com/TODO_GITHUB_ORG/sampark-shield/main/install.sh | bash
+  image:
+    name: REGISTRY/sampark-shield:2.2.0
+    entrypoint: [""]
   script:
-    - ~/.sampark-shield/cli/latest/sampark-shield ci --config rules/ --gitlab-sast-output=gl-sast-report.json
+    - sampark-shield ci --config rules/ --gitlab-sast-output=gl-sast-report.json
   artifacts:
     reports:
       sast: gl-sast-report.json
