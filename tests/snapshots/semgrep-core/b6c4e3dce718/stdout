@@ -1,0 +1,11 @@
+Initialized empty Git repository in <TMP>/<MASKED>/.git/
+[main <MASKED>] Add files
+ 2 files changed, 15 insertions(+)
+ create mode 100644 a.py
+ create mode 100644 rules.yml
+■ a.py
+
+  [ERROR]  eqeq-bad
+     6 │ return x == x
+   why ▸ useless comparison
+

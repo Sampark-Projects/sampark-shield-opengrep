@@ -1,0 +1,33 @@
+# Modified by Sampark Softwares Pvt Ltd on 2026-12-26: changed for Sampark Shield. See THIRD_PARTY_NOTICES.md.
+
+# Git administrative folder or file
+.git
+.svn
+.hg
+_darcs
+CVS
+
+# Common large paths
+build/
+vendor/
+dist/
+*.min.js
+.env/
+.tox/
+
+# package managers
+node_modules/
+.npm/
+.yarn/
+.venv/
+_opam/
+_build/
+_cargo/
+# note that PHP composer uses vendor/ and C++ conan uses build/
+# .venv is used both by Go and Python
+
+# Common test paths
+test/
+tests/
+testsuite/
+*_test.go

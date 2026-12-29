@@ -1,0 +1,467 @@
+# Modified by Sampark Softwares Pvt Ltd on 2026-12-26: changed for Sampark Shield. See THIRD_PARTY_NOTICES.md.
+# NOTE: This workflow is adapted from `build-test-windows-x86.yml` in Semgrep v1.100.0.
+# NOTE: Do *NOT* generate from jsonnet, this is written direct in .yml for now.
+# TODO: Ensure that the `use-cache` options works as intended.
+
+name: build-test-windows-x86
+on:
+  push:
+    branches:
+      - main
+      - windows/**
+      # - dm/** # branch where this change was introduced
+    paths-ignore:
+      - '**.md'
+  workflow_call:
+    inputs:
+      use-cache:
+        default: true
+        description: Use Opam Cache - uncheck the box to disable use of the opam cache, meaning a long-running but completely from-scratch build.
+        required: false
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      use-cache:
+        default: true
+        description: Use Opam Cache - uncheck the box to disable use of the opam cache, meaning a long-running but completely from-scratch build.
+        required: true
+        type: boolean
+
+# concurrency:
+#   group: ${{ github.workflow }}-${{ github.ref }}
+#   cancel-in-progress: ${{ github.event_name == 'push' }}
+
+env:
+  CYGWIN: winsymlinks:native
+  OPAMROOT: D:/.opam
+  DUNE_CACHE_ROOT: D:/dune
+  OPAMCONFIRMLEVEL: unsafe-yes
+  OPAM_VERSION: "2.5.1"
+
+jobs:
+
+  build-core:
+    strategy:
+      matrix:
+        ocaml_version: ["5.5.1"]
+    # defaults:
+    #   run:
+    #     shell: bash
+
+    runs-on: windows-2022
+
+    steps:
+
+      # NOTE: This is what `setup-ocaml` does, may not be needed here.
+      - name: Query and set SymlinkEvaluation
+        shell: pwsh
+        run: |
+          # Query the current SymlinkEvaluation settings
+          fsutil behavior query SymlinkEvaluation
+
+          # Set SymlinkEvaluation to enable R2L and R2R
+          fsutil behavior set symlinkEvaluation R2L:1 R2R:1
+
+          # Query the updated SymlinkEvaluation settings
+          fsutil behavior query SymlinkEvaluation
+
+      - name: Set-up Git
+        run: >-
+          git config --global core.autocrlf input;
+          git config --system core.longpaths true;
+          git config --global fetch.parallel 50
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Set-up cygwin
+        # if: steps.cache.outputs.cache-hit != 'true'
+        uses: cygwin/cygwin-install-action@5a1b0cd107181fa6bb6bf3f90d500f4fb3132f18 # v7
+        with:
+          install-dir: D:/cygwin
+          packages: curl,diffutils,m4,make,mingw64-x86_64-gcc-core=13.4.0-1,mingw64-x86_64-gcc-g++=13.4.0-1,patch,perl,rsync,unzip,mingw64-x86_64-pcre2,mingw64-x86_64-zstd,gnupg2,mingw64-x86_64-gmp
+
+      - name: Create BASH_ENV configuration
+        shell: bash
+        run: >-
+          echo "set -o igncr" >> bash_env.sh;
+          echo "set -eo pipefail" >> bash_env.sh
+
+      - name: Debug
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          echo "CYGWIN = $CYGWIN"
+
+          ls /usr/x86_64-w64-mingw32/sys-root/mingw/bin | grep dll
+          
+          ls -la
+
+          echo " "
+          uname -a
+          pwd
+          cygpath -w $(pwd)
+          cygpath -w /usr/x86_64-w64-mingw32/sys-root/mingw/bin/
+          which ar
+          ls /cygdrive/c/mingw64/bin
+          echo $PATH | tr ':' '\n'
+          ls -l /usr/bin
+          ls -l /usr/x86_64-w64-mingw32/bin
+          which x86_64-w64-mingw32-gcc
+
+          echo " "
+          echo "Cygwin packages"
+          cygcheck -c
+
+      - name: Restore Dune cache
+        id: cache-dune-win32-64
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.DUNE_CACHE_ROOT }}
+          key: dune-cache-${{ runner.os }}-${{ runner.arch }}-v1-opam-${{ matrix.ocaml_version }}-${{ github.run_id }}
+          restore-keys: dune-cache-${{ runner.os }}-${{ runner.arch }}-v1-opam-${{ matrix.ocaml_version }}-
+      
+      - name: Compute OPAM cache fingerprint
+        shell: bash
+        run: ./scripts/opam-cache-fingerprint.sh
+
+      - name: Restore _opam
+        id: cache-opam-win32-64
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _opam
+          key: opam-cache-${{ runner.os }}-${{ runner.arch }}-v1-opam-${{ matrix.ocaml_version }}-${{ hashFiles('.ci-cache/opam-fingerprint.txt') }}
+          restore-keys: |
+            opam-cache-${{ runner.os }}-${{ runner.arch }}-v1-opam-${{ matrix.ocaml_version }}-
+
+      - name: Restore OPAM_ROOT
+        id: cache-opamroot-win32-64
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.OPAMROOT }} # C:\Users\runneradmin\AppData\Local\opam
+          key: opamroot-cache-${{ runner.os }}-${{ runner.arch }}-v1-opam-${{ matrix.ocaml_version }}-${{ hashFiles('.ci-cache/opam-fingerprint.txt') }}
+          restore-keys: |
+            opamroot-cache-${{ runner.os }}-${{ runner.arch }}-v1-opam-${{ matrix.ocaml_version }}-
+          
+      - name: Install OPAM
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+          OPAMYES: 1
+          # OPAMCONFIRMLEVEL: unsafe-yes
+          OPAMSOLVERTIMEOUT: 600
+          OPAMCOLOR: always
+        shell: bash
+        run: |
+          # Define variables
+          OPAM_VERSION=${{ env.OPAM_VERSION }}
+          OCAML_VERSION=${{ matrix.ocaml_version }}
+          OPAM_BIN="opam-${OPAM_VERSION}-x86_64-windows.exe"
+          OPAM_SIG="${OPAM_BIN}.sig"
+          DOWNLOAD_URL="https://github.com/ocaml/opam/releases/download/${OPAM_VERSION}"
+          GPG_KEY_URL="https://opam.ocaml.org/opam-dev-pubkey.pgp"
+          DEST_DIR="/usr/bin"
+          OPAM_DEST="${DEST_DIR}/opam.exe"
+
+          # Download the binary, signature, and GPG public key
+          echo "Downloading opam binary, signature, and GPG public key..."
+          curl -fsSL "${DOWNLOAD_URL}/${OPAM_BIN}" -o "${OPAM_BIN}"
+          curl -fsSL "${DOWNLOAD_URL}/${OPAM_SIG}" -o "${OPAM_SIG}"
+          curl -fsSL "${GPG_KEY_URL}" -o opam-dev-pubkey.pgp
+
+          # Verify the signature in an isolated GNUPGHOME so that we don't
+          # inherit any system gpg config (notably anything that turns on
+          # keyboxd, which has historically broken verification on cygwin).
+          GNUPG_TMP="$(mktemp -d)"
+          mkdir -m 0700 "${GNUPG_TMP}/gnupg"
+          echo "Importing OCaml's GPG public key..."
+          gpg --homedir "${GNUPG_TMP}/gnupg" --batch --quiet \
+              --import opam-dev-pubkey.pgp
+          echo "Verifying the signature..."
+          gpg --homedir "${GNUPG_TMP}/gnupg" --batch \
+              --verify "${OPAM_SIG}" "${OPAM_BIN}"
+          rm -rf "${GNUPG_TMP}"
+
+          # Move and make the binary executable
+          echo "Moving the binary to ${DEST_DIR}..."
+          mv "${OPAM_BIN}" "${OPAM_DEST}"
+          chmod +x "${OPAM_DEST}"
+
+          # Clean up signature and public key files
+          rm -f "${OPAM_SIG}" opam-dev-pubkey.pgp
+
+          echo "Opam ${OPAM_VERSION} installed successfully at ${OPAM_DEST}"
+
+          # Check opam version
+          opam --version
+
+      - name: OPAM Init
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+          OPAMYES: 1
+          # OPAMCONFIRMLEVEL: unsafe-yes
+          OPAMSOLVERTIMEOUT: 600
+          OPAMCOLOR: always
+          # OPAMROOT: C:/Users/runneradmin/AppData/Local/opam
+        shell: bash
+        if: steps.cache-opamroot-win32-64.outputs.cache-matched-key == ''
+        run: |
+          opam init \
+          --no-setup \
+          --bare \
+          --disable-shell-hook \
+          --disable-sandboxing \
+          --cygwin-local-install \
+          --cygwin-location=D:/cygwin
+
+          opam var
+
+      - name: Create Switch
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+          OPAMYES: 1
+          # OPAMCONFIRMLEVEL: unsafe-yes
+          OPAMSOLVERTIMEOUT: 600
+          OPAMCOLOR: always
+        shell: bash
+        if: steps.cache-opam-win32-64.outputs.cache-matched-key == ''
+        run: |
+          export OCAML_VERSION=${{ matrix.ocaml_version }}
+          echo "Creating local switch with OCaml $OCAML_VERSION..."
+          opam switch --no-install --packages="ocaml-base-compiler.$OCAML_VERSION" create .
+
+          eval $(opam env)
+
+          # Check OCaml version
+          opam exec -- ocaml -version
+
+          # XXX: Is that needed here?
+          # opam update
+
+      - name: Prepare Switch
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+          # OPAMCONFIRMLEVEL: unsafe-yes
+          OPAMCOLOR: always
+        shell: bash
+        if: steps.cache-opam-win32-64.outputs.cache-matched-key == ''
+        run: |
+          eval $(opam env)
+
+          opam env
+
+          # opam pin --no-action add semgrep.dev .
+          # echo "Pinning local packages..."
+          # for f in opam/*.opam;
+          #   do opam pin --no-action add "$(basename "$f" .opam).dev" .; done;
+
+          echo "Installing dune..."
+          opam install dune
+          
+      - name: Build tree-sitter
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+          CC: x86_64-w64-mingw32-gcc
+        shell: bash
+        run: |
+          eval $(opam env)
+
+          cd libs/ocaml-tree-sitter-core
+          ./configure
+          ./scripts/download-tree-sitter --lazy
+          PREFIX_TS="$(pwd)/tree-sitter"
+          cd downloads/tree-sitter
+          make PREFIX="$PREFIX_TS" CFLAGS="-O3 -Wall -Wextra"
+          make PREFIX="$PREFIX_TS" install
+
+      - name: Install OPAM dependencies
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+          CC: x86_64-w64-mingw32-gcc
+          # OPAMCONFIRMLEVEL: unsafe-yes
+        shell: bash
+        if: steps.cache-opam-win32-64.outputs.cache-hit != 'true'
+        run: |
+          eval $(opam env)
+
+          export CYGWIN_ROOT_BIN=/cygdrive/d/cygwin/bin
+          export CYGWIN_MINGW_BIN=/usr/x86_64-w64-mingw32/sys-root/mingw/bin
+          export PATH="${CYGWIN_ROOT_BIN}:${PATH}:${CYGWIN_MINGW_BIN}"
+          make install-deps-WINDOWS-for-semgrep-core
+          make install-opam-deps
+
+      - name: Prepare _opam for saving
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          opam clean --all-switches \
+            --download-cache \
+            --logs \
+            --repo-cache \
+            --untracked \
+            --unused-repositories
+
+      - name: Save _opam
+        if: steps.cache-opam-win32-64.outputs.cache-hit != 'true'
+        id: cache-opam-win32-64-save
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: _opam
+          key: ${{ steps.cache-opam-win32-64.outputs.cache-primary-key }}
+
+      - name: Save OPAM_ROOT
+        if: steps.cache-opamroot-win32-64.outputs.cache-hit != 'true'
+        id: cache-opamroot-win32-64-save
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.OPAMROOT }} # C:\Users\runneradmin\AppData\Local\opam
+          key: ${{ steps.cache-opamroot-win32-64.outputs.cache-primary-key }}
+          
+      - name: Build Sampark Shield
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          export TREESITTER_INCDIR=$(pwd)/libs/ocaml-tree-sitter-core/tree-sitter/include
+          export TREESITTER_LIBDIR=$(pwd)/libs/ocaml-tree-sitter-core/tree-sitter/lib
+          # NOTE: This should not be needeed, should investigate.
+          export PCRE2_INCDIR="/usr/x86_64-w64-mingw32/sys-root/mingw/include/"
+          export CYGWIN_ROOT_BIN="/usr/bin"
+          export PATH="${PATH}:${PCRE2_INCDIR}"
+
+          for filename in $(find ./languages/ ./libs/ocaml-tree-sitter-core/ -name dune); do
+            grep -v rpath $filename > $filename.new
+            mv $filename.new $filename
+          done
+
+          # HACK: /usr/bin must take precedence over all paths in the opam env.
+          # Else one gets weird linking errors, because of the length of the
+          # argument list. And `opam exec` will always re-arrange the path and
+          # make this fail to compile.
+          PATH="${CYGWIN_ROOT_BIN}:$(opam exec -- printenv PATH)" dune build _build/install/default/bin/sampark-shield.exe
+
+      - name: Trim Dune cache
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          opam exec -- dune cache trim --size=1000MB
+
+      - name: Test Sampark Shield
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          export CYGWIN_MINGW_BIN=/usr/x86_64-w64-mingw32/sys-root/mingw/bin
+          export PATH="${CYGWIN_MINGW_BIN}:${PATH}"
+          
+          ldd _build/install/default/bin/sampark-shield.exe
+
+          _build/install/default/bin/sampark-shield.exe --core -version
+          _build/install/default/bin/sampark-shield.exe --core -l python -rules tests/windows/rules.yml -json tests/windows/test.py
+
+      - name: Package Sampark Shield and its DLLs
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          mkdir artifacts
+          cp _build/install/default/bin/sampark-shield.exe artifacts/
+
+          # The mingw runtime, plus the native libraries Sampark Shield links
+          # against. Keep in sync with the ldd output printed by the
+          # sampark-shield test step; everything else it needs comes from
+          # System32.
+          cp d:/cygwin/usr/x86_64-w64-mingw32/sys-root/mingw/bin/libstdc++-6.dll artifacts/
+          cp d:/cygwin/usr/x86_64-w64-mingw32/sys-root/mingw/bin/libgcc_s_seh-1.dll artifacts/
+          cp d:/cygwin/usr/x86_64-w64-mingw32/sys-root/mingw/bin/libwinpthread-1.dll artifacts/
+          cp d:/cygwin/usr/x86_64-w64-mingw32/sys-root/mingw/bin/libgmp-10.dll artifacts/
+          cp d:/cygwin/usr/x86_64-w64-mingw32/sys-root/mingw/bin/libpcre2-8-0.dll artifacts/
+          cp d:/cygwin/usr/x86_64-w64-mingw32/sys-root/mingw/bin/libzstd-1.dll artifacts/
+
+          tar czvf artifacts.tgz artifacts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sampark-shield-and-dependent-libs-w64-artifact
+          path: artifacts.tgz
+
+      - name: Package Sampark Shield
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          # The executable with the DLLs packaged in the step above.
+          mkdir sampark-shield
+          cp _build/install/default/bin/sampark-shield.exe sampark-shield/
+          cp artifacts/*.dll sampark-shield/
+
+          tar czvf sampark-shield.tgz sampark-shield
+
+      # The checks below run with the build's PATH, which holds the mingw
+      # directory the DLLs were copied from, so they would not notice one
+      # missing from the package. Every DLL that does not come from System32
+      # must be next to the exe.
+      - name: test packaged DLLs
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          export CYGWIN_MINGW_BIN=/usr/x86_64-w64-mingw32/sys-root/mingw/bin
+          export PATH="${CYGWIN_MINGW_BIN}:${PATH}"
+
+          ldd sampark-shield/sampark-shield.exe
+
+          missing=""
+          while read -r dll arrow path _; do
+            [ "$arrow" = "=>" ] || continue
+            case "$(echo "$path" | tr 'A-Z' 'a-z')" in
+              /cygdrive/c/windows/*) continue ;;
+            esac
+            [ -f "sampark-shield/$dll" ] || missing="$missing $dll"
+          done < <(ldd sampark-shield/sampark-shield.exe)
+
+          if [ -n "$missing" ]; then
+            echo "DLLs needed by sampark-shield.exe and absent from sampark-shield/:$missing"
+            exit 1
+          fi
+
+      # Run from the package, so that a missing DLL fails the job.
+      - name: test version output
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: sampark-shield/sampark-shield.exe --version
+
+      # Test SARIF output which previously failed on Windows only:
+      - name: include paths test
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: sampark-shield/sampark-shield.exe scan -f tests/windows/rules.yml tests/windows/test.py
+
+      - name: sarif output test
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: sampark-shield/sampark-shield.exe scan --sarif -f tests/windows/rules.yml tests/windows/test.py
+
+      - name: test subcommand
+        env:
+          BASH_ENV: ${{ github.workspace }}/bash_env.sh
+        shell: bash
+        run: |
+          OUTPUT=$(sampark-shield/sampark-shield.exe --test --json --config 'tests\windows\rule-test\rules' 'tests\windows\rule-test\targets')
+          echo "$OUTPUT"
+          if ! echo "$OUTPUT" | grep -q '"basic-test":{"passed":true'; then
+            echo "Test failed or no tests found"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sampark-shield-windows-x86
+          path: sampark-shield.tgz

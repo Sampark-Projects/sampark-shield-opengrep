@@ -1,0 +1,19 @@
+# Modified by Sampark Softwares Pvt Ltd on 2026-12-26: changed for Sampark Shield. See THIRD_PARTY_NOTICES.md.
+# See https://pre-commit.com/#new-hooks for more information on this file.
+# It lets pre-commit run Sampark Shield.
+
+- id: sampark-shield
+  name: sampark-shield
+  entry: sampark-shield scan
+  # 'language: system' runs the sampark-shield binary already on PATH; the hook
+  # installs nothing. See INSTALL.md for how to get that binary.
+  language: system
+  args: ["--quiet", "--skip-unknown-extensions"]
+
+- id: sampark-shield-ci
+  name: sampark-shield-ci
+  entry: sampark-shield ci
+  language: system
+  # Needed as the ci command does not accept file names as parameters
+  pass_filenames: false
+  args: ["--baseline-commit", "HEAD"]

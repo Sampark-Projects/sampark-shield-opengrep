@@ -1,0 +1,17 @@
+Initialized empty Git repository in <TMP>/<MASKED>/.git/
+[main (root-commit) <MASKED>] Add files
+ 2 files changed, 16 insertions(+)
+ create mode 100644 rules.yml
+ create mode 100644 t.py
+■ t.py
+
+  [ERROR]  taint-flow
+     5 │ sink(y)
+         │
+         ├─ source           3 │ x = source()
+         ├─ through          3 │ x = source()
+         ├─ through          4 │ y = x
+         └─ sink             5 │ sink(y)
+
+   why ▸ tainted data reaches a sink
+

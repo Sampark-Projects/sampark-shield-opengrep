@@ -1,0 +1,137 @@
+(* Modified by Sampark Softwares Pvt Ltd on 2026-12-26: changed for Sampark Shield. See THIRD_PARTY_NOTICES.md. *)
+open Fpath_.Operators
+
+(*****************************************************************************)
+(* Prelude *)
+(*****************************************************************************)
+(*
+   Typed access to Semgrep environment variables (e.g., SAMPARK_SHIELD_IN_DOCKER).
+
+   Translated from env.py.
+
+   There are other Semgrep environment variables which are not mentioned
+   in this file because their value is accessed by Cmdliner
+   in Scan_CLI.ml (SAMPARK_SHIELD_BASELINE_COMMIT, SAMPARK_SHIELD_SEND_METRICS,
+   SAMPARK_SHIELD_TIMEOUT, and SAMPARK_SHIELD_RULES).
+
+   TODO: Maybe we should make Env.v a lazy value. If we get an
+   exn for any reason during the init, it will be raised even before
+   main() is called, which leaves no room for error handling and
+   better error messaging.
+
+   TODO: switch to cmdliner, like we did in Git_metadata.mli so
+   those variables can be combined in xxx_CLI.ml and be part
+   of the man pages of those commands!
+*)
+
+(*****************************************************************************)
+(* Constants *)
+(*****************************************************************************)
+
+(*****************************************************************************)
+(* Helpers *)
+(*****************************************************************************)
+
+(* this causes parse failure in codemap/efuns so commented for now *)
+(*
+let%test_unit "Semgrep_envvars.(/)" =
+  [%test_eq: Base.string] ("a/b/" / "c/d" / "foo.c") "a/b/c/d/foo.c"
+*)
+
+(*
+   Treat environment variables with an empty value as if they were unset.
+
+   Since OCaml doesn't provide an 'unsetenv' function (which exists in libc),
+   tests that that set environment variable temporarily can't unset them,
+   leaving them with the empty value instead.
+
+   Each variable is read under every name of Shield_env.names_of. Other
+   variables (e.g., HOME, NO_COLOR) are looked up as-is.
+*)
+let env_opt var = Shield_env.getenv_opt var
+
+(*****************************************************************************)
+(* Don't use Sys.getenv* or Unix.getenv* starting from here!  *)
+(*****************************************************************************)
+(*
+   TODO: ensure that the whole application uses our 'env_opt' function.
+*)
+
+let env_or conv var default =
+  match env_opt var with
+  | None -> default
+  | Some x -> conv x
+
+let in_env var = env_opt var <> None
+
+(*****************************************************************************)
+(* Types and constants *)
+(*****************************************************************************)
+
+(* TODO: could we use deriving to automate the generation of
+ * env below? [@default = ...] or use ATD?
+ *)
+type t = {
+  semgrep_url : Uri.t;
+  user_home_dir : Fpath.t;
+  user_dot_semgrep_dir : Fpath.t;
+  no_color : bool;
+  in_docker : bool;
+  (* deprecated *)
+  min_fetch_depth : int;
+  in_test: bool;
+}
+
+(* What about temp? Well we use ocaml stdlib definition of a temp directory.
+   This is fine EXCEPT on windows. stdlib on windows expects TEMP (not TMP)
+   to be set, and if it's not (which it isn't by default), it uses "." :(
+*)
+
+(* less: make it Lazy? so at least not run in ocaml init time before main() *)
+let of_current_sys_env () : t =
+  let user_home_dir =
+    let home_env_var =
+      (* In windows USERPROFILE=C:\Users\<user> *)
+      if Sys.win32 then "USERPROFILE" else "XDG_CONFIG_HOME"
+    in
+    match env_opt home_env_var with
+    | Some x when Sys.is_directory x -> Fpath.v x
+    | Some _
+    | None ->
+        Fpath.v (env_or (fun x -> x) "HOME" "/")
+  in
+  let user_dot_semgrep_dir = user_home_dir / ".semgrep" in (* TODO: This should be `.sampark-shield` now. *)
+  {
+    (* semgrep_url is set by env vars $SAMPARK_SHIELD_URL | $SAMPARK_SHIELD_APP_URL, or default *)
+    semgrep_url =
+      env_opt "SAMPARK_SHIELD_URL"
+      |> Option.value
+           ~default:
+             (env_opt "SAMPARK_SHIELD_APP_URL"
+             |> Option.value ~default:"https://semgrep.dev")
+      |> Uri.of_string;
+    (* fail_open_url =
+         env_or Uri.of_string "SAMPARK_SHIELD_FAIL_OPEN_URL"
+           (Uri.of_string "https://fail-open.prod.semgrep.dev/failure"); *)
+    user_home_dir;
+    user_dot_semgrep_dir;
+    (* https://no-color.org/ and pysemgrep's terminal.py: the variable
+       disables colour by being set to a non-empty value *)
+    no_color = in_env "NO_COLOR" || in_env "SAMPARK_SHIELD_FORCE_NO_COLOR";
+    in_docker = in_env "SAMPARK_SHIELD_IN_DOCKER";
+    min_fetch_depth = env_or int_of_string "SAMPARK_SHIELD_GHA_MIN_FETCH_DEPTH" 0;
+    in_test = in_env "OPENGREP_IN_TEST";
+  }
+
+(* less: make it Lazy? so at least not run in ocaml init time before main() *)
+let v : t ref = ref (of_current_sys_env ())
+
+(*****************************************************************************)
+(* For testing *)
+(*****************************************************************************)
+
+let with_envvars newv f = Common.save_excursion_unsafe v newv f
+
+let with_envvar envvar str f =
+  Testutil_mock.with_setenv envvar str (fun () ->
+      with_envvars (of_current_sys_env ()) f)

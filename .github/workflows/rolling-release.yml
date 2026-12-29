@@ -1,0 +1,167 @@
+# Modified by Sampark Softwares Pvt Ltd on 2026-12-26: changed for Sampark Shield. See THIRD_PARTY_NOTICES.md.
+name: rolling-release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: the tag to use
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write  # for Cosign keyless
+
+jobs:
+  validate-inputs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate tag input
+        env:
+          TAG_INPUT: ${{ inputs.tag }}
+        run: |
+          echo "$TAG_INPUT" | grep -P '^(v\d+\.\d+\.\d+(-\S+)?|[^v\d].*)$' || {
+            echo "Tag must follow semantic versioning (e.g. v1.2.3 or v1.2.3-beta)."
+            echo "Provided tag: '$TAG_INPUT'"
+            exit 1
+          }
+
+  build-linux-x86:
+    needs: validate-inputs
+    uses: ./.github/workflows/build-test-core-x86.yml
+
+  build-linux-aarch64:
+    needs: validate-inputs
+    uses: ./.github/workflows/build-test-core-aarch64.yml
+
+  build-osx-arm64:
+    needs: validate-inputs
+    uses: ./.github/workflows/build-test-osx.yml
+
+  build-osx-x86:
+    needs: validate-inputs
+    uses: ./.github/workflows/build-test-osx.yml
+    with:
+      arch: x86_64
+
+  build-windows-x86:
+    needs: validate-inputs
+    uses: ./.github/workflows/build-test-windows-x86.yml
+
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+
+    needs:
+      - build-linux-x86
+      - build-linux-aarch64
+      - build-osx-arm64
+      - build-osx-x86
+      - build-windows-x86
+
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # merge-multiple: true
+          path: artifacts/
+
+      - name: Display structure of downloaded files
+        run: ls -R
+
+      - name: Prepare binaries
+        run: |
+          pushd artifacts/
+
+          tar xzf ./sampark-shield-linux-x86/sampark-shield.tgz --strip=1
+          mv sampark-shield sampark-shield_linux_x86
+
+          tar xzf ./sampark-shield-linux-aarch64/sampark-shield.tgz --strip=1
+          mv sampark-shield sampark-shield_linux_aarch64
+
+          tar xzf ./sampark-shield-osx-x86/sampark-shield.tgz --strip=1
+          mv sampark-shield sampark-shield_osx_x86
+
+          tar xzf ./sampark-shield-osx-arm64/sampark-shield.tgz --strip=1
+          mv sampark-shield sampark-shield_osx_arm64
+
+          # The Windows assets are flat: the exe and its DLLs side by side.
+          tar xzf ./sampark-shield-windows-x86/sampark-shield.tgz
+          zip -j sampark-shield_windows_x86.zip sampark-shield/*
+
+          ls -l
+
+          popd
+
+      - name: Check the binaries to sign
+        run: |
+          pushd artifacts/
+
+          for bin in sampark-shield_linux_x86 sampark-shield_linux_aarch64 \
+                     sampark-shield_osx_x86 sampark-shield_osx_arm64; do
+            if [ ! -x "$bin" ]; then
+              echo "$bin is not executable" 1>&2
+              exit 1
+            fi
+          done
+
+          entries=$(unzip -Z1 sampark-shield_windows_x86.zip)
+          echo "$entries"
+          echo "$entries" | grep -qx 'sampark-shield.exe' || {
+            echo "sampark-shield_windows_x86.zip does not hold sampark-shield.exe" 1>&2
+            exit 1
+          }
+          dlls=$(echo "$entries" | grep -c '\.dll$' || true)
+          if [ "$dlls" -ne 6 ]; then
+            echo "Expected 6 DLLs in sampark-shield_windows_x86.zip, found $dlls" 1>&2
+            exit 1
+          fi
+
+          popd
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+
+      - name: Sign all binaries in artifacts
+        run: |
+          files_to_sign=(
+            artifacts/sampark-shield_linux_x86
+            artifacts/sampark-shield_linux_aarch64
+            artifacts/sampark-shield_osx_x86
+            artifacts/sampark-shield_osx_arm64
+            artifacts/sampark-shield_windows_x86.zip)
+          for bin in "${files_to_sign[@]}"; do
+            echo "Signing $bin..."
+            cosign sign-blob \
+              --yes \
+              --output-signature "$bin.sig" \
+              --output-certificate "$bin.cert" \
+              "$bin"
+          done
+
+      - name: Create or Update Rolling Release
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: Release from `${{ github.ref_name }}`
+          draft: true
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            artifacts/sampark-shield_linux_x86
+            artifacts/sampark-shield_linux_x86.cert
+            artifacts/sampark-shield_linux_x86.sig
+            artifacts/sampark-shield_linux_aarch64
+            artifacts/sampark-shield_linux_aarch64.cert
+            artifacts/sampark-shield_linux_aarch64.sig
+            artifacts/sampark-shield_osx_x86
+            artifacts/sampark-shield_osx_x86.cert
+            artifacts/sampark-shield_osx_x86.sig
+            artifacts/sampark-shield_osx_arm64
+            artifacts/sampark-shield_osx_arm64.cert
+            artifacts/sampark-shield_osx_arm64.sig
+            artifacts/sampark-shield_windows_x86.zip
+            artifacts/sampark-shield_windows_x86.zip.cert
+            artifacts/sampark-shield_windows_x86.zip.sig
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

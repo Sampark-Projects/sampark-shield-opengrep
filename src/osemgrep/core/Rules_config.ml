@@ -1,0 +1,128 @@
+open Common
+module E = Error
+
+(*****************************************************************************)
+(* Prelude *)
+(*****************************************************************************)
+(* Parsing of the --config string (e.g., "p/ocaml", "myrules.yaml")
+
+   alt: we could have called this file Semgrep_config.ml, or just Config.ml,
+   but it's too vague and could be confused with the other modules
+   that can also configure semgrep (the recent .semgrepconfig,
+   the Config_semgrep.atd for rule options, and maybe one day even
+   a possible .semgrep).
+
+   Partially translated from config_resolver.py
+*)
+
+(*****************************************************************************)
+(* Types *)
+(*****************************************************************************)
+(* ex: "p/python" *)
+type config_string = string [@@deriving show]
+
+(* t is config_string in a parsed form *)
+type t =
+  (* ex: 'foo.yaml' *)
+  | File of Fpath.t
+  (* ex: 'myrules/' (will go also recursively in subdirs of myrules) *)
+  | Dir of Fpath.t
+  (* ex: 'https://raw.githubusercontent.com/r2c/semgrep-rules/template.yaml' *)
+  | URL of Uri.t
+  (* ex: 'git+https://github.com/org/rules', 'git+ssh://git@host/org/rules#v1'
+   * A whole remote git repository of rules, cloned locally and then loaded
+   * like a Dir. *)
+  | Git of git_config
+  | R of registry_config_kind
+
+(* the config string after the 'git+' prefix, split into the clone URL and
+ * an optional branch/tag given as a '#'-fragment (e.g. '...#v1.2.0'). *)
+and git_config = {
+  url : Uri.t;
+  ref_ : string option;
+}
+
+(* Not a great name but at least when one sees 'registry_config_kind',
+ * it is a bit less ambiguous than 'registry_config' which could be some
+ * special settings to interact with the registry.
+ *)
+and registry_config_kind =
+  (* r/... *)
+  | Registry of string
+  (* p/... *)
+  | Pack of string
+  (* s/... *)
+  | Snippet of string
+  (* shortcuts *)
+  (* "p/default" *)
+  | Auto
+  (* "p/r2c" *)
+  | R2c
+[@@deriving show]
+
+(*****************************************************************************)
+(* Helpers *)
+(*****************************************************************************)
+let parse_config_string ~in_docker (config_str : config_string) : t =
+  match config_str with
+  | "auto" -> R Auto
+  | "r2c" -> R R2c
+  | s when s =~ "^r/\\(.*\\)" -> R (Registry (Common.matched1 s))
+  | s when s =~ "^p/\\(.*\\)" -> R (Pack (Common.matched1 s))
+  | s when s =~ "^s/\\(.*\\)" -> R (Snippet (Common.matched1 s))
+  (* A remote git repo of rules: 'git+<url>' with an optional '#<ref>'
+   * fragment selecting a branch or tag. We use a '#'-fragment (rather than a
+   * pip-style '@ref') because '#' cannot appear in a git URL, so this stays
+   * unambiguous even for scp-like ('git@host:org/repo') and ssh URLs. *)
+  | s when s =~ "^git[+]\\(.*\\)" ->
+      let rest = Common.matched1 s in
+      let url_str, ref_ =
+        match String.index_opt rest '#' with
+        | Some i ->
+            ( String.sub rest 0 i,
+              Some (String.sub rest (i + 1) (String.length rest - i - 1)) )
+        | None -> (rest, None)
+      in
+      (* Reject empty or option-looking components early with a clear config
+       * error, rather than handing something like '--upload-pack=...' to git.
+       * (git clone is also called with a '--' separator as defense in depth.) *)
+      let reject what =
+        raise
+          (E.Semgrep_error
+             ( spf "invalid `git+` config %s in `%s`" what s,
+               Some (Exit_code.missing_config ~__LOC__) ))
+      in
+      if url_str = "" || Char.equal url_str.[0] '-' then reject "url";
+      (match ref_ with
+      | Some r when r = "" || Char.equal r.[0] '-' -> reject "ref"
+      | _ -> ());
+      Git { url = Uri.of_string url_str; ref_ }
+  (* TODO? could not find a Uri.is_url helper function *)
+  | s when s =~ "^http[s]?://" -> URL (Uri.of_string s)
+  (* TOPORT? handle inline rules "rules:..." see python: utils.is_rules() *)
+  | dir when Sys.file_exists dir && Sys.is_directory dir -> Dir (Fpath.v dir)
+  (* TODO: this does not work when we are run from jsonnet rules which
+   * can include other files in which case we should adjust the pwd.
+   * For example `make check` currently prints
+   * [00.28][WARNING]: bad config string: forbid_exit.jsonnet
+   *)
+  | file when Sys.file_exists file -> File (Fpath.v file)
+  (* TOPORT? raise SemgrepError(f"config location `{loc}` is not a file or folder!") *)
+  | str ->
+      (* TODO: Logs.warn (fun m -> m "bad config string: %s" str);
+       * restore once the TODO above is fixed
+       *)
+      let addendum =
+        (* old: was !Semgrep_envvars.v.in_docker but that introduce
+         * a dependency cycle between configuring/ and core/
+         *)
+        if in_docker then
+          " (since you are running in docker, you cannot specify arbitrary \
+           paths on the host; they must be mounted into the container)"
+        else ""
+      in
+      raise
+        (E.Semgrep_error
+           ( spf "unable to find a config; path `%s` does not exist%s" str
+               addendum,
+             Some (Exit_code.missing_config ~__LOC__) ))

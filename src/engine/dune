@@ -1,0 +1,37 @@
+; Modified by Sampark Softwares Pvt Ltd on 2026-12-26: changed for Sampark Shield. See THIRD_PARTY_NOTICES.md.
+(library
+ (public_name semgrep.engine)
+ (name semgrep_engine)
+ (wrapped false)
+ (libraries
+   alcotest
+   calendar
+   thread-local-storage
+   saturn
+
+   commons
+   pfff-lang_GENERIC-analyze
+
+   parser_regexp
+   spacegrep
+   aliengrep
+
+   parallelism
+   semgrep_core
+   semgrep_data
+   semgrep_fixing
+   semgrep_matching
+   semgrep_tainting
+   ; the engine used to not depend on the language-specific parsers
+   ; (only the test code used semgrep_parsing), but with metavariable-pattern
+   ; we now call Parse_target from Match_search_rules (we actually also
+   ; call Parse_pattern from Eval_generic)
+   semgrep_parsing
+   ; TODO: we should get rid of this dependency
+   semgrep_targeting
+   semgrep_reporting; for Test_engine.ml, we should split in tests/ separate dir
+   shield_project_index ; in-process call-graph builder
+ )
+ (inline_tests)
+ (preprocess (pps ppx_deriving.show ppx_profiling ppx_inline_test))
+)

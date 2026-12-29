@@ -1,0 +1,147 @@
+# Modified by Sampark Softwares Pvt Ltd on 2026-12-26: changed for Sampark Shield. See THIRD_PARTY_NOTICES.md.
+name: build-test-osx
+on:
+  push:
+    branches:
+      - main
+      - osx/**
+      # - dm/osx-arm64-build # branch where this change was introduced
+    paths-ignore:
+      - '**.md'
+  workflow_call:
+    inputs:
+      arch:
+        description: "Architecture (x86_64 or aarch64)"
+        required: false
+        default: "aarch64"
+        type: string
+      use-cache:
+        default: true
+        description: Use Opam Cache - uncheck the box to disable use of the opam cache, meaning a long-running but completely from-scratch build.
+        required: false
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      use-cache:
+        default: true
+        description: Use Opam Cache - uncheck the box to disable use of the opam cache, meaning a long-running but completely from-scratch build.
+        required: true
+        type: boolean
+
+# concurrency:
+#   group: ${{ github.workflow }}-${{ github.ref }}
+#   cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+
+  build-core:
+    strategy:
+      matrix:
+        ocaml_version: ["5.5.1"]
+    runs-on: ${{ inputs.arch == 'x86_64' && 'macos-15-intel' || 'macos-15' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Compute OPAM cache fingerprint
+        run: ./scripts/opam-cache-fingerprint.sh
+      - env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2
+        # if: ${{ inputs.use-cache == 'true' || inputs.use-cache == '' }}
+        name: Set GHA cache for OPAM in ~/.opam
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ runner.os }}-${{ runner.arch }}-v1-opam-${{ matrix.ocaml_version }}-${{ hashFiles('.ci-cache/opam-fingerprint.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-v1-opam-${{ matrix.ocaml_version }}-
+          path: ~/.opam
+      - name: Install dependencies
+        if: ${{ inputs.arch != 'x86_64' }}
+        run: ./scripts/osx-setup-for-release.sh ${{ matrix.ocaml_version }}
+      - name: Install dependencies (x86_64)
+        if: ${{ inputs.arch == 'x86_64' }}
+        run: ./scripts/osx-x86-setup-for-release.sh ${{ matrix.ocaml_version }}
+      - name: Compile Sampark Shield
+        run: opam exec -- make core
+      - name: Test Sampark Shield
+        if: ${{ inputs.arch != 'x86_64' }}
+        run: opam exec -- make core-test
+      - name: Set DYLIB_DIR based on inputs.arch
+        env:
+          ARCH: ${{ inputs.arch }}
+        run: |
+          if [ "$ARCH" = "x86_64" ]; then
+            echo "DYLIB_DIR=/usr/local" >> $GITHUB_ENV
+          else
+            echo "DYLIB_DIR=/opt/homebrew" >> $GITHUB_ENV
+          fi
+      - name: Make build artifact for ./bin/sampark-shield
+        run: |
+          mkdir artifacts
+          
+          cp ./bin/sampark-shield artifacts/
+
+          # pushd artifacts
+
+          # install_name_tool -change \
+          #   ${{ env.DYLIB_DIR }}/opt/zstd/lib/libzstd.1.dylib \
+          #   @loader_path/libzstd.1.dylib \
+          #   sampark-shield
+
+          # install_name_tool -change \
+          #   ${{ env.DYLIB_DIR }}/opt/gmp/lib/libgmp.10.dylib \
+          #   @loader_path/libgmp.10.dylib \
+          #   sampark-shield
+          
+          # install_name_tool -change \
+          #   ${{ env.DYLIB_DIR }}/opt/libev/lib/libev.4.dylib \
+          #   @loader_path/libev.4.dylib \
+          #   sampark-shield
+
+          # install_name_tool -change \
+          #   ${{ env.DYLIB_DIR }}/opt/pcre2/lib/libpcre2-8.0.dylib \
+          #   @loader_path/libpcre2-8.0.dylib \
+          #   sampark-shield
+
+          # install_name_tool -change \
+          #   ${{ env.DYLIB_DIR }}/opt/pcre/lib/libpcre.1.dylib \
+          #   @loader_path/libpcre.1.dylib \
+          #   sampark-shield
+
+          # install_name_tool -change \
+          #   /Users/runner/work/sampark-shield/sampark-shield/libs/ocaml-tree-sitter-core/tree-sitter/lib/libtree-sitter.0.dylib \
+          #   @loader_path/libtree-sitter.0.dylib \
+          #   sampark-shield
+
+          # install_name_tool -delete_rpath \
+          #   /Users/runner/work/sampark-shield/sampark-shield/libs/ocaml-tree-sitter-core/tree-sitter/lib \
+          #   sampark-shield
+          
+          # # otool -l sampark-shield
+          # otool -L sampark-shield | grep -v "^\\s*/usr/lib/"
+
+          # cp ${{ env.DYLIB_DIR }}/opt/zstd/lib/libzstd.1.dylib . 
+          # cp ${{ env.DYLIB_DIR }}/opt/gmp/lib/libgmp.10.dylib . 
+          # cp ${{ env.DYLIB_DIR }}/opt/libev/lib/libev.4.dylib . 
+          # cp ${{ env.DYLIB_DIR }}/opt/pcre2/lib/libpcre2-8.0.dylib . 
+          # cp ${{ env.DYLIB_DIR }}/opt/pcre/lib/libpcre.1.dylib .
+          # cp /Users/runner/work/sampark-shield/sampark-shield/libs/ocaml-tree-sitter-core/tree-sitter/lib/libtree-sitter.0.dylib .
+
+          # popd
+          tar czf artifacts.tgz artifacts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sampark-shield-build-osx-${{ inputs.arch == 'x86_64' && 'x86' || 'arm64' }}
+          path: artifacts.tgz
+      # A tarball rather than a bare file, so that the executable bit survives
+      # the upload.
+      - name: Make artifact for ./bin/sampark-shield
+        run: |
+          mkdir sampark-shield
+          cp ./bin/sampark-shield sampark-shield/
+          tar czf sampark-shield.tgz sampark-shield
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sampark-shield-osx-${{ inputs.arch == 'x86_64' && 'x86' || 'arm64' }}
+          path: sampark-shield.tgz

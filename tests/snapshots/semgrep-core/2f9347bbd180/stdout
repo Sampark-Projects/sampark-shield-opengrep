@@ -1,0 +1,56 @@
+--- begin input files ---
+rules/python-ranges.yaml
+targets/python-ranges.py
+--- end input files ---
+Initialized empty Git repository in <TMP>/<MASKED>/.git/
+[main (root-commit) <MASKED>] Add files
+ 2 files changed, 16 insertions(+)
+ create mode 100644 rules/python-ranges.yaml
+ create mode 100644 targets/python-ranges.py
+
+
+■ 9 Code Findings
+─────────────────
+
+    targets/python-ranges.py
+   !!! rules.range-test
+          change it
+
+           fix│ Suggested: bar('abc')
+            1│ foo('abc')
+            ⋮│----------------------------------------
+           fix│ Suggested: bar("abc")
+            2│ foo("abc")
+            ⋮│----------------------------------------
+           fix│ Suggested: bar("""abc""")
+            3│ foo("""abc""")
+            ⋮│----------------------------------------
+           fix│ Suggested: bar(r"abc")
+            4│ foo(r"abc")
+            ⋮│----------------------------------------
+           fix│ Suggested: bar(f"abc")
+            5│ foo(f"abc")
+            ⋮│----------------------------------------
+           fix│ Suggested: bar([1])
+            6│ foo([1])
+            ⋮│----------------------------------------
+           fix│ Suggested: bar([1, 2])
+            7│ foo([1, 2])
+            ⋮│----------------------------------------
+           fix│ Suggested: bar(x[1])
+            8│ foo(x[1])
+            ⋮│----------------------------------------
+           fix│ Suggested: bar(x[1, 2])
+            9│ foo(x[1, 2])
+
+--- targets/python-ranges.py after the scan ---
+bar('abc')
+bar("abc")
+bar("""abc""")
+bar(r"abc")
+bar(f"abc")
+bar([1])
+bar([1, 2])
+bar(x[1])
+bar(x[1, 2])
+

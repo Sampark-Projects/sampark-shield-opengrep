@@ -1,0 +1,16 @@
+[1mUsage[0m  [36msampark-shield [OPTIONS] COMMAND [ARGS]...[39m
+
+[1mCommands[0m
+  [36mscan[39m       Scan local folders or files. This is the default command.
+  [36mci[39m         Scan the changes of a pull request in CI
+  [36mlsp[39m        Start the language server for editors
+  [36mshow[39m       Print versions, languages, syntax trees and call graphs
+  [36mtest[39m       Run the tests of your rules
+  [36mvalidate[39m   Check rule files for mistakes
+
+[1mOptions[0m
+  -h, --help  Show this message and exit
+  --core      Run the low-level engine. See [36msampark-shield --core -help[39m
+
+Try [36msampark-shield scan --config auto[39m for a first scan, or
+[36msampark-shield COMMAND --help[39m for the options of a command.

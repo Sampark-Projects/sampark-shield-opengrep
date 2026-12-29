@@ -1,0 +1,78 @@
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'init' '-b' 'main'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'config' 'user.name' 'Tester'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'config' 'user.email' 'tester@example.com'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'config' 'maintenance.auto' 'false'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'config' 'gc.auto' '0'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'add' '.'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'commit' '-m' 'Add files'
+[<MASKED TIMESTAMP>][[34mINFO[0m]: Sampark Shield version: <MASKED>
+[<MASKED TIMESTAMP>][[34mINFO[0m]: Getting the rules
+[<MASKED TIMESTAMP>][[34mINFO[0m]: loading local config from basic.yaml
+[<MASKED TIMESTAMP>][[34mINFO[0m]: Done loading local config from basic.yaml
+[<MASKED TIMESTAMP>][[34mINFO[0m]: Computing the targets
+[<MASKED TIMESTAMP>][[34mINFO[0m]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' '-C' '<TMP>/<MASKED>' 'ls-files' '-z' '--cached' '<TMP>/<MASKED>'
+[<MASKED TIMESTAMP>][[34mINFO[0m]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' '-C' '<TMP>/<MASKED>' 'ls-files' '-z' '--others' '--exclude-standard' '<TMP>/<MASKED>'
+[<MASKED TIMESTAMP>][[34mINFO[0m]: running 1 rules from 1 config basic.yaml
+Rules:
+- basic-test
+
+[<MASKED TIMESTAMP>][[34mINFO[0m]: scan subcommand: 1 valid rules, 0 invalid rules, 2 targets
+[<MASKED TIMESTAMP>][[34mINFO[0m]: running the Sampark Shield engine
+
+
+■ Scan Status
+─────────────
+  Scanning 2 files tracked by git with 1 Code rule:
+  Scanning 1 file.
+[<MASKED TIMESTAMP>][[34mINFO[0m]: scan: processing 1 files (skipping 0), with 1 rules (skipping 0 )
+[<MASKED TIMESTAMP>][[34mINFO[0m]: reporting matches if any
+[<MASKED TIMESTAMP>][[34mINFO[0m]: 
+========================================
+Files skipped:
+========================================
+
+  [1m[24mAlways skipped by Sampark Shield:[0m
+
+   • <none>
+
+  [1m[24mSkipped by .gitignore:[0m
+  [1m[24m(Disable by passing --no-git-ignore)[0m
+
+   • <all files not listed by `git ls-files` were skipped>
+
+  [1m[24mSkipped by .samparkshieldignore:[0m
+  [1m[24m(See: https://TODO_WEBSITE/docs/ignoring-code)[0m
+
+   • <none>
+
+  [1m[24mSkipped by --include patterns:[0m
+
+   • <none>
+
+  [1m[24mSkipped by --exclude patterns:[0m
+
+   • <none>
+
+  [1m[24mFiles skipped due to insufficient read permissions:[0m
+
+   • <none>
+
+  [1m[24mSkipped by limiting to files smaller than 1000000 bytes:[0m
+  [1m[24m(Adjust with the --max-target-bytes flag)[0m
+
+   • <none>
+
+  [1m[24mPartially analyzed due to parsing or internal Sampark Shield errors[0m
+
+   • <none>
+
+
+
+
+■ Scan Summary
+──────────────
+Some files were skipped or only partially analyzed.
+  Scan was limited to files tracked by git.
+
+Ran 1 rule on 1 file: 1 finding.
+[33mASSERT[0m exit code

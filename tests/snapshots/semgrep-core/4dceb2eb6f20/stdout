@@ -1,0 +1,32 @@
+Initialized empty Git repository in <TMP>/<MASKED>/.git/
+[main (root-commit) <MASKED>] Add files
+ 2 files changed, 21 insertions(+)
+ create mode 100644 c.py
+ create mode 100644 rules.yml
+ c.py 
+
+  ╭─ ERROR      eqeq-bad
+  │
+  │ in class Account › function balance
+  │   4   return x == x
+  │
+  │ in function check
+  │   7   return y == y
+  │
+  │ useless comparison
+  ╰─
+
+  ╭─ WARN       print-debug
+  │
+  │   9   print(1 == 1)
+  │
+  │ left-over debugging print
+  ╰─
+
+  ╭─ ERROR      eqeq-bad
+  │
+  │   9   print(1 == 1)
+  │
+  │ useless comparison
+  ╰─
+

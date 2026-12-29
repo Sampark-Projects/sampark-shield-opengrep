@@ -1,0 +1,45 @@
+(*
+   Typed access to Semgrep environment variables (e.g., SEMGREP_IN_DOCKER).
+ *)
+
+(* Most (typed) fields below correspond directly to an uppercase environment
+ * metavariable with the SEMGREP_ prefix.
+ * For example, [min_fetch_depth] holds the value of
+ * SEMGREP_GHA_MIN_FETCH_DEPTH in the environment (or a default value if
+ * it's not in the environment).
+ *)
+type t = {
+  (* $SEMGREP_URL | $SEMGREP_APP_URL *)
+  semgrep_url : Uri.t;
+  (* XDG_CONFIG_HOME on *nix, USERPROFILE on windows, or default to HOME or / *)
+  user_home_dir : Fpath.t;
+  (* user_home_dir/.semgrep *)
+  user_dot_semgrep_dir : Fpath.t;
+  (* ($NO_COLOR | $SEMGREP_FORCE_NO_COLOR); overridden by --force-color
+   * (or $SEMGREP_FORCE_COLOR) in CLI_common.setup_logging *)
+  no_color : bool;
+  in_docker : bool;
+  (* $SEMGREP_xxx *)
+  min_fetch_depth : int;
+  in_test : bool;
+}
+
+val v : t ref
+(** [v] is a reference to environment variables and user settings gathered
+  * during initialization. This is a reference to allow these settings to
+  * be modified by tests.
+  *)
+
+(* useful to work in cunjonction with with_envvars in testing context *)
+val of_current_sys_env : unit -> t
+
+val with_envvars : t -> (unit -> 'a) -> 'a
+(** [with_envvars env f] temporarily modifies [v] above with a new [env]
+ * and run [f] in this new context. This is useful in tests.
+ *)
+
+val with_envvar : string -> string -> (unit -> 'a) -> 'a
+(** [with_envvar envvar value f] temporarily modifies [v] above
+ * with a new envvar and run [f] in this new context. This is useful
+ * in tests.
+ *)

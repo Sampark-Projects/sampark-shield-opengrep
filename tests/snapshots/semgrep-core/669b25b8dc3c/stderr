@@ -1,0 +1,37 @@
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'init' '-b' 'main'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'config' 'user.name' 'Tester'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'config' 'user.email' 'tester@example.com'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'config' 'maintenance.auto' 'false'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'config' 'gc.auto' '0'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'add' '.'
+[<MASKED TIMESTAMP>][INFO]: Running external command: 'git' '-c' 'safe.bareRepository=explicit' 'commit' '-m' 'Add files'
+[<MASKED TIMESTAMP>][WARNING]: Skipping unknown field 'some-other-extra-field' in rule "rules.eqeq-bad"
+
+
+■ Scan Status
+─────────────
+  Scanning 1 file tracked by git with 1 Code rule:
+  Nothing to scan.
+
+
+■ Scan Summary
+──────────────
+Some files were skipped or only partially analyzed.
+  Scan was limited to files tracked by git.
+
+Ran 1 rule on 0 files: 0 findings.
+[<MASKED TIMESTAMP>][WARNING]: Skipping unknown field 'some-other-extra-field' in rule "rules.eqeq-bad"
+
+
+■ Scan Status
+─────────────
+  Scanning 1 file tracked by git with 1 Code rule:
+  Nothing to scan.
+
+
+■ Scan Summary
+──────────────
+Some files were skipped or only partially analyzed.
+  Scan was limited to files tracked by git.
+
+Ran 1 rule on 0 files: 0 findings.

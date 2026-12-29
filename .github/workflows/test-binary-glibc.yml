@@ -1,0 +1,63 @@
+# Modified by Sampark Softwares Pvt Ltd on 2026-12-26: changed for Sampark Shield. See THIRD_PARTY_NOTICES.md.
+name: test-binary-glibc
+on:
+  workflow_call:
+    inputs:
+      arch:
+        description: "Architecture (x86_64 or aarch64)"
+        required: false
+        default: "x86_64"
+        type: string
+  workflow_dispatch: null
+  # workflow_run:
+  #   workflows:
+  #     - build-test-core-x86
+  #   types:
+  #     - completed
+  #   branches:
+  #     - main
+  #     - linux/**
+  #     - dm/linux-static-build-workflow
+  # push:
+  #   branches:
+  #     - main
+  #     - linux/**
+  #     - dm/linux-static-build-workflow # branch where this change was introduced
+
+jobs:
+
+  # The Linux binary is built against musl in an alpine container; this checks
+  # that the static executable also runs on glibc.
+  test-binary:
+    runs-on: ${{ inputs.arch == 'x86_64' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
+    steps:
+      - name: Make checkout speedy
+        run: git config --global fetch.parallel 50
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sampark-shield-linux-${{ inputs.arch == 'x86_64' && 'x86' || 'aarch64' }}
+      - run: tar xzf sampark-shield.tgz
+      - name: test version output
+        run: ./sampark-shield/sampark-shield --version
+      - name: scan a fixture of this repository
+        # --error is what turns findings into an exit code of 1
+        run: |
+          set +e
+          ./sampark-shield/sampark-shield scan --error --json \
+            -f tests/scan/rules/eqeq.yaml tests/scan/targets/basic/stupid.py \
+            > findings.json
+          status=$?
+          set -e
+          if [ "$status" -ne 1 ]; then
+            echo "Expected an exit code of 1 for a scan with findings, got $status" 1>&2
+            exit 1
+          fi
+          grep -Eq '"results": *\[ *\{' findings.json || {
+            echo "Expected a non-empty results array" 1>&2
+            exit 1
+          }
+
