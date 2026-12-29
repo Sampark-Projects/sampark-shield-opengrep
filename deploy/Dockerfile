@@ -1,5 +1,5 @@
 # Sampark Shield. Run from the root of the repository, on Linux:
-#   docker build -f deploy/Dockerfile -t sampark-shield:2.2.0 .
+#   docker compose -f deploy/docker-compose.yml build
 # The first build takes a long time. It needs github.com, gitlab.com, opam.ocaml.org and the Alpine package servers.
 FROM alpine:3.22 AS build
 RUN apk add --no-cache git bash
